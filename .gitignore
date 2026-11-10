@@ -25,6 +25,7 @@ __pycache__/
 # Archivos de pautas y enunciados de la evaluación
 *.pdf
 Instrucciones_proyecto.txt
+GUIA_ESTUDIO_DEFENSA_EVALUACION_3.txt
 
 # Dependencias frontend o paquetes externos
 node_modules/
