@@ -10,6 +10,12 @@ from django.db.models import Q
 from .models import Maquinaria, TipoFaena, PerfilUsuario
 from .forms import MaquinariaForm, RegistroUsuarioForm
 from .cart import CanastaArriendo
+from .serializer import MaquinariaSerializer, TipoFaenaSerializer
+
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 # Función de verificación para acceso Staff / Administrador
 def es_personal_staff(user):
@@ -430,4 +436,78 @@ def bitacora_ia_view(request):
     ]
 
     return render(request, 'arriendo/bitacora_ia.html', {'casos_ia': casos_ia})
+
+
+# ------------------------------------------------------------------------------
+# 10. API RESTFUL CON DJANGO REST FRAMEWORK (Evaluación 4)
+# Nota Punto 4.2: No decorar inicialmente con @permission_classes([IsAuthenticated]);
+# en la revisión presencial se descomenta para exigir JWT y denegar no autorizados.
+# ------------------------------------------------------------------------------
+@api_view(['GET'])
+# @permission_classes([IsAuthenticated])
+def api_faenas_list(request):
+    """Lista las categorías de TipoFaena en formato JSON para consumo API/Frontend."""
+    faenas = TipoFaena.objects.all().order_by('nombre')
+    serializer = TipoFaenaSerializer(faenas, many=True)
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'POST'])
+# @permission_classes([IsAuthenticated])
+def api_maquinarias_list_create(request):
+    """GET: lista maquinarias (con filtro opcional ?q= y ?tipo_faena=). POST: crea maquinaria."""
+    if request.method == 'GET':
+        maquinarias = Maquinaria.objects.select_related('tipo_faena').order_by('-fecha_ingreso')
+        query = request.GET.get('q', '').strip()
+        tipo_faena = request.GET.get('tipo_faena', '').strip()
+
+        if tipo_faena:
+            maquinarias = maquinarias.filter(tipo_faena_id=tipo_faena)
+        if query:
+            maquinarias = maquinarias.filter(
+                Q(nombre__icontains=query) |
+                Q(codigo__icontains=query) |
+                Q(marca__icontains=query)
+            )
+
+        serializer = MaquinariaSerializer(maquinarias, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    serializer = MaquinariaSerializer(data=request.data)
+    if serializer.is_valid():
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+# @permission_classes([IsAuthenticated])
+def api_maquinaria_detail(request, pk):
+    """Operaciones sobre una maquinaria puntual: GET (detalle), PUT/PATCH (editar), DELETE (eliminar)."""
+    try:
+        maquinaria = Maquinaria.objects.select_related('tipo_faena').get(pk=pk)
+    except Maquinaria.DoesNotExist:
+        return Response(
+            {'error': 'Maquinaria no encontrada.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    if request.method == 'GET':
+        serializer = MaquinariaSerializer(maquinaria)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    if request.method in ('PUT', 'PATCH'):
+        partial = request.method == 'PATCH'
+        serializer = MaquinariaSerializer(maquinaria, data=request.data, partial=partial)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    codigo_eliminado = maquinaria.codigo
+    maquinaria.delete()
+    return Response(
+        {'mensaje': f"Maquinaria '{codigo_eliminado}' eliminada correctamente."},
+        status=status.HTTP_200_OK
+    )
 
