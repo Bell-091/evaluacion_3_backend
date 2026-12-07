@@ -28,4 +28,9 @@ urlpatterns = [
 
     # Bitácora de Inteligencia Artificial (Criterio 2.1.4)
     path('bitacora-ia/', views.bitacora_ia_view, name='bitacora_ia'),
+
+    # Endpoints API RESTful (Evaluación 4 - DRF)
+    path('api/faenas/', views.api_faenas_list, name='api_faenas_list'),
+    path('api/maquinarias/', views.api_maquinarias_list_create, name='api_maquinarias_list_create'),
+    path('api/maquinarias/<int:pk>/', views.api_maquinaria_detail, name='api_maquinaria_detail'),
 ]
