@@ -6,7 +6,7 @@ from .models import TipoFaena, Maquinaria, PerfilUsuario
 # ------------------------------------------------------------------------------
 admin.site.site_header = "RentMaq Chile - Panel de Control Operativo"
 admin.site.site_title = "RentMaq Admin"
-admin.site.index_title = "Gestión Operativa de Recursos y Servicios de Maquinaria"
+admin.site.index_title = "Bienvenido al Panel Operativo - Gestión de Maquinaria y Recursos"
 
 
 # ------------------------------------------------------------------------------
