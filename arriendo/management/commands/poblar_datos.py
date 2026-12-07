@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, Group, Permission
 from arriendo.models import TipoFaena, Maquinaria, PerfilUsuario
 
 class Command(BaseCommand):
@@ -48,6 +48,41 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("[OK] Usuario estándar 'cliente' creado exitosamente."))
         else:
             self.stdout.write("Usuario estándar 'cliente' ya existía.")
+
+        # 1.b Grupo con permisos limitados y usuario adicional sin privilegios (Evaluación 4)
+        grupo_limitado, grupo_creado = Group.objects.get_or_create(name="Consulta_API_Limitada")
+        permisos_lectura = Permission.objects.filter(
+            codename__in=["view_maquinaria", "view_tipofaena"]
+        )
+        grupo_limitado.permissions.set(permisos_lectura)
+        if grupo_creado:
+            self.stdout.write(self.style.SUCCESS("[OK] Grupo 'Consulta_API_Limitada' creado con permisos de solo lectura."))
+
+        if not User.objects.filter(username="operador_limitado").exists():
+            operador_user = User.objects.create_user(
+                username="operador_limitado",
+                email="operador@rentmaq.cl",
+                password="operador123",
+                is_staff=False,
+                is_superuser=False,
+            )
+            operador_user.first_name = "Lucía"
+            operador_user.last_name = "Consultora"
+            operador_user.save()
+            operador_user.groups.add(grupo_limitado)
+
+            perfil_op, _ = PerfilUsuario.objects.get_or_create(user=operador_user)
+            perfil_op.rut = "33.333.333-3"
+            perfil_op.telefono = "+56 9 6666 5555"
+            perfil_op.empresa = "RentMaq Chile SpA"
+            perfil_op.rol = "OPERADOR"
+            perfil_op.save()
+            self.stdout.write(self.style.SUCCESS("[OK] Usuario limitado 'operador_limitado' creado y asignado al grupo."))
+        else:
+            operador_user = User.objects.get(username="operador_limitado")
+            if not operador_user.groups.filter(id=grupo_limitado.id).exists():
+                operador_user.groups.add(grupo_limitado)
+            self.stdout.write("Usuario limitado 'operador_limitado' ya existía.")
 
         # 2. Cargar 4 Clasificadores (TipoFaena)
         faenas_data = [
