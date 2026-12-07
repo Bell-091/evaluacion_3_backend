@@ -1,0 +1,498 @@
+================================================================================
+BITÁCORA TÉCNICA Y GUÍA DE IMPLEMENTACIÓN - EVALUACIÓN SUMATIVA N° 04 (30%)
+ASIGNATURA: PROGRAMACIÓN BACK END (INACAP - TI3041)
+PROYECTO BASE: RENTMAQ CHILE (evaluacion_3_backend)
+DOCENTE: Luis Arriagada Cerda
+ESTUDIANTE: Reinaldo Opazo (20.641.314-K)
+FECHA DE DESARROLLO: 07 de diciembre de 2026
+================================================================================
+
+ÍNDICE DE CONTENIDOS
+--------------------------------------------------------------------------------
+1. OBJETIVO DE LA EVALUACIÓN 4 Y MAPEO CON LA RÚBRICA (100 PUNTOS)
+2. CONOCIMIENTOS TÉCNICOS NECESARIOS PARA IMPLEMENTAR LA SOLUCIÓN
+3. CÓMO SE IMPLEMENTÓ PASO A PASO (ARQUITECTURA Y ARCHIVOS MODIFICADOS)
+4. CÓMO FUNCIONA Y CÓMO SE RELACIONA CADA COMPONENTE DEL SISTEMA
+5. FLUJO COMPLETO DE LA API RESTFUL Y AUTENTICACIÓN JWT
+6. GUÍA PARA LA REVISIÓN EN CLASES (PUNTO 4.2: ACTIVAR IsAuthenticated)
+7. COMANDOS DE CONSOLA, PRUEBAS HTTP/POSTMAN Y CREDENCIALES
+8. REGISTRO CRONOLÓGICO DE COMMITS FRECUENTES EN GIT
+
+
+================================================================================
+1. OBJETIVO DE LA EVALUACIÓN 4 Y MAPEO CON LA RÚBRICA (100 PUNTOS)
+================================================================================
+La Evaluación Sumativa N° 04 toma el proyecto previo "RentMaq Chile" (Django 6.1)
+y lo evoluciona para exponer una API RESTful funcional con Django REST Framework
+(DRF), autenticación mediante JSON Web Tokens (JWT), gestión de usuarios/grupos
+con permisos limitados, panel de administración en español (es-ES) con bienvenida
+personalizada y un Front End que consume la API vía HTTP/JSON.
+
+Mapeo exacto contra la Rúbrica de Evaluación (100 pts):
+
+  [Ítem 1 | 10 pts] Habilita Admin personalizado y puede gestionar modelos con
+                    superuser.
+                    -> config/urls.py ('admin/'), arriendo/admin.py (site_header,
+                       site_title, index_title, ModelAdmins para TipoFaena,
+                       Maquinaria y PerfilUsuario) + superusuario 'admin'.
+
+  [Ítem 2 | 10 pts] Crea un usuario perteneciente a un grupo sin privilegios.
+                    -> arriendo/management/commands/poblar_datos.py crea el grupo
+                       'Consulta_API_Limitada' (solo permisos view_maquinaria y
+                       view_tipofaena) y el usuario 'operador_limitado' sin
+                       is_superuser ni is_staff.
+
+  [Ítem 3 | 10 pts] Admin configurado en español (es-ES) y bienvenida.
+                    -> config/settings.py: LANGUAGE_CODE = 'es-ES'
+                    -> arriendo/admin.py: admin.site.index_title =
+                       "Bienvenido al Panel Operativo - Gestión de Maquinaria y
+                        Recursos"
+
+  [Ítem 4 | 40 pts] API realiza CRUD completo (10 pts cada verbo: GET, POST,
+                    PUT/PATCH, DELETE) con salida JSON estándar REST.
+                    -> arriendo/serializer.py (MaquinariaSerializer,
+                       TipoFaenaSerializer)
+                    -> arriendo/views.py (@api_view en api_maquinarias_list_create,
+                       api_maquinaria_detail y api_faenas_list)
+                    -> arriendo/urls.py (/api/maquinarias/, /api/maquinarias/<id>/,
+                       /api/faenas/)
+
+  [Ítem 5 | 15 pts] Front End realiza consumo utilizando al menos un verbo HTTP.
+                    -> arriendo/templates/arriendo/frontend_api.html (/api-cliente/)
+                       consume GET, POST, PUT y DELETE con fetch() en JavaScript
+                       y además incluye panel de obtención/refresco de JWT.
+
+  [Ítem 6 | 15 pts] Implementa JWT en la API.
+                    -> djangorestframework-simplejwt==5.5.1 instalado
+                    -> config/settings.py (INSTALLED_APPS + REST_FRAMEWORK +
+                       SIMPLE_JWT)
+                    -> config/urls.py (/api/token/, /api/token/refresh/, /api-auth/)
+                    -> Punto 4.2 respetado: @permission_classes([IsAuthenticated])
+                       dejado comentado inicialmente para activarlo en la revisión
+                       presencial en clases y demostrar el rechazo 401 (Punto 4.3).
+
+
+================================================================================
+2. CONOCIMIENTOS TÉCNICOS NECESARIOS PARA IMPLEMENTAR LA SOLUCIÓN
+================================================================================
+Para entender, defender y mantener esta implementación debes dominar estos 8 pilares:
+
+A) API RESTful y Formato JSON
+   - REST (Representational State Transfer) es una arquitectura donde los recursos
+     del sistema (ej. Maquinaria) se exponen mediante URLs claras y se manipulan
+     con verbos HTTP estándar:
+       * GET    -> Leer lista (/api/maquinarias/) o detalle (/api/maquinarias/1/)
+       * POST   -> Crear nuevo registro (/api/maquinarias/) -> retorna 201 Created
+       * PUT    -> Actualizar registro completo (/api/maquinarias/1/) -> 200 OK
+       * PATCH  -> Actualizar parcialmente un registro -> 200 OK
+       * DELETE -> Eliminar registro (/api/maquinarias/1/) -> 200 OK / 204
+   - JSON (JavaScript Object Notation) es el formato ligero texto plano clave-valor
+     universal para intercambiar datos entre Backend (Django) y Frontend/Postman.
+
+B) Django REST Framework (DRF)
+   - Es el toolkit estándar sobre Django para construir APIs Web.
+   - Provee:
+       * Serializers (rest_framework.serializers.ModelSerializer): traducen
+         objetos complejos del ORM de Python (QuerySets/Modelos) a tipos nativos
+         JSON (serialización) y validan JSON entrante antes de guardar en BD
+         (deserialización).
+       * Decorador @api_view(['GET', 'POST', ...]): convierte una función vista
+         de Django en una vista DRF que recibe un objeto Request (con
+         request.data ya parseado desde JSON) y devuelve Response(data, status).
+       * Browsable API: interfaz web interactiva que DRF genera automáticamente
+         al abrir los endpoints en el navegador para probar GET/POST/PUT/DELETE.
+
+C) Serialización vs Deserialización (arriendo/serializer.py)
+   - Serialización (Salida): Maquinaria (instancia ORM) -> MaquinariaSerializer -> JSON.
+   - Deserialización (Entrada): JSON del cliente -> MaquinariaSerializer(data=...)
+     -> serializer.is_valid() (ejecuta validadores como MinValueValidator, unique
+     de 'codigo' y existencia de ForeignKey 'tipo_faena') -> serializer.save().
+   - Campos calculados de solo lectura (ReadOnlyField): en MaquinariaSerializer
+     agregamos 'tipo_faena_nombre' y 'estado_display' para que el JSON de salida
+     sea legible para el humano/Frontend sin romper la entrada por ID en 'tipo_faena'.
+
+D) Autenticación JWT (JSON Web Token) con SimpleJWT
+   - A diferencia de las sesiones tradicionales basadas en cookies (SessionAuthentication),
+     JWT es "stateless" (sin estado en servidor): el servidor firma criptográficamente
+     un token y el cliente lo reenvía en cada petición HTTP en la cabecera:
+         Authorization: Bearer <access_token>
+   - Par de tokens que entrega POST /api/token/:
+       1) access (vida corta: 5 minutos por defecto): autoriza peticiones a la API.
+       2) refresh (vida larga: 24 horas por defecto): solo sirve para pedir un
+          nuevo 'access' en POST /api/token/refresh/ cuando el access expira.
+   - ¿Por qué tenemos /api-auth/ en config/urls.py?
+     Como se vio en clases ("API Django - JWT 2026"), path('api-auth/',
+     include('rest_framework.urls')) habilita el botón "Log in" en la Browsable
+     API usando SessionAuthentication (útil para probar en navegador). En cambio,
+     Postman o clientes desacoplados usan JWT vía /api/token/.
+
+E) Autenticación vs Autorización (Permisos y Grupos)
+   - Autenticación (401 Unauthorized): Responde "¿Quién eres?". Se valida con
+     @permission_classes([IsAuthenticated]). Si no envías JWT válido, la API
+     rechaza la petición con HTTP 401.
+   - Autorización (403 Forbidden): Responde "¿Qué puedes hacer?". Se gestiona
+     con Grupos y Permisos de Django (auth.Group y auth.Permission). Por ejemplo,
+     el grupo 'Consulta_API_Limitada' solo posee view_maquinaria y view_tipofaena,
+     por lo que 'operador_limitado' carece de permisos add/change/delete.
+
+F) Consumo Front End Asíncrono con Fetch API
+   - JavaScript moderno usa fetch(url, { method, headers, body }) con async/await
+     para comunicarse con la API sin recargar la página HTML.
+   - Cuando se envía JSON en POST/PUT, es obligatorio enviar la cabecera:
+     'Content-Type': 'application/json'.
+   - Cuando JWT está activo, se adjunta 'Authorization': `Bearer ${access}`.
+
+G) Internacionalización (I18N) en Django Admin
+   - LANGUAGE_CODE = 'es-ES' en config/settings.py indica a Django cargar las
+     traducciones oficiales al español para todo el panel /admin/ (Iniciar
+     sesión, Usuarios, Grupos, Guardar, Eliminar, mensajes de confirmación).
+   - admin.site.site_header, site_title e index_title personalizan el encabezado
+     y el mensaje de bienvenida del panel administrativo.
+
+H) Gestión de Dependencias y Entorno Virtual
+   - El entorno virtual .venv aísla las librerías del proyecto del sistema global.
+   - requirements.txt documenta versiones exactas (pip freeze) para reproducir
+     el entorno en otro PC (Django 6.1.2, DRF 3.18.3, SimpleJWT 5.5.1, PyJWT 2.15.1).
+
+
+================================================================================
+3. CÓMO SE IMPLEMENTÓ PASO A PASO (ARQUITECTURA Y ARCHIVOS MODIFICADOS)
+================================================================================
+
+Paso 1: Instalación de librerías DRF y SimpleJWT
+  - Archivo modificado: requirements.txt
+  - Se instalaron en .venv:
+      * djangorestframework==3.18.3
+      * djangorestframework_simplejwt==5.5.1
+      * PyJWT==2.15.1
+
+Paso 2: Configuración Global y Admin en Español (es-ES)
+  - Archivo modificado: config/settings.py
+      * Se cambió LANGUAGE_CODE = 'es-cl' a LANGUAGE_CODE = 'es-ES'.
+      * Se añadieron 'rest_framework' y 'rest_framework_simplejwt' a INSTALLED_APPS.
+      * Se definió REST_FRAMEWORK con DEFAULT_AUTHENTICATION_CLASSES:
+          1. rest_framework_simplejwt.authentication.JWTAuthentication
+          2. rest_framework.authentication.SessionAuthentication
+      * Se definió SIMPLE_JWT (ACCESS_TOKEN_LIFETIME=5 min, REFRESH_TOKEN_LIFETIME=24h,
+        AUTH_HEADER_TYPES=('Bearer',)).
+  - Archivo modificado: arriendo/admin.py
+      * Se personalizó la bienvenida:
+        admin.site.index_title = "Bienvenido al Panel Operativo - Gestión de Maquinaria y Recursos"
+
+Paso 3: Usuario sin privilegios y Grupo con permisos limitados
+  - Archivo modificado: arriendo/management/commands/poblar_datos.py
+      * Se creó el grupo 'Consulta_API_Limitada' usando Group.objects.get_or_create.
+      * Se le asignaron únicamente los permisos 'view_maquinaria' y 'view_tipofaena'.
+      * Se creó el usuario 'operador_limitado' (clave 'operador123') con
+        is_staff=False, is_superuser=False, asignado a 'Consulta_API_Limitada' y
+        con su PerfilUsuario (RUT 33.333.333-3, rol OPERADOR).
+      * Se ejecutó 'python manage.py poblar_datos' para persistirlo en db.sqlite3.
+
+Paso 4: Serializador JSON y Vistas API CRUD
+  - Archivo creado: arriendo/serializer.py
+      * TipoFaenaSerializer: expone id, nombre, descripcion, icono_bootstrap, fecha_creacion.
+      * MaquinariaSerializer: expone todos los campos de Maquinaria más campos
+        read-only 'tipo_faena_nombre' y 'estado_display'.
+  - Archivo modificado: arriendo/views.py
+      * api_faenas_list (@api_view(['GET'])): lista TipoFaena en JSON.
+      * api_maquinarias_list_create (@api_view(['GET', 'POST'])):
+          - GET: lista maquinarias (soporta filtros ?q= y ?tipo_faena=).
+          - POST: valida con MaquinariaSerializer y crea en BD (HTTP 201 / 400).
+      * api_maquinaria_detail (@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])):
+          - GET: retorna detalle de maquinaria por pk (HTTP 200 / 404).
+          - PUT: actualiza todos los campos (HTTP 200 / 400).
+          - PATCH: actualiza campos parciales (HTTP 200 / 400).
+          - DELETE: elimina el registro de BD y responde JSON (HTTP 200).
+      * Según Punto 4.2 de la pauta, se dejó comentado el decorador
+        # @permission_classes([IsAuthenticated]) sobre cada vista API.
+
+Paso 5: Enrutamiento de Proyecto (JWT) y Aplicación (CRUD)
+  - Archivo modificado: config/urls.py
+      * path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair')
+      * path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh')
+      * path('api-auth/', include('rest_framework.urls'))
+  - Archivo modificado: arriendo/urls.py
+      * path('api/faenas/', views.api_faenas_list, name='api_faenas_list')
+      * path('api/maquinarias/', views.api_maquinarias_list_create, name='api_maquinarias_list_create')
+      * path('api/maquinarias/<int:pk>/', views.api_maquinaria_detail, name='api_maquinaria_detail')
+      * path('api-cliente/', views.frontend_api_view, name='frontend_api')
+
+Paso 6: Interfaz Front End Consumidora de la API
+  - Archivo creado: arriendo/templates/arriendo/frontend_api.html
+  - Archivo modificado: arriendo/views.py (frontend_api_view) y templates/base.html
+    (enlace "Cliente API" en la barra de navegación).
+  - Funcionalidades en frontend_api.html:
+      * Panel JWT: permite obtener access/refresh token (/api/token/), refrescar
+        (/api/token/refresh/) y guardar el token en localStorage para enviarlo
+        en el header Authorization: Bearer <access>.
+      * Formulario POST / PUT: crea nuevas maquinarias o carga una existente
+        para actualizarla mediante PUT.
+      * Tabla en vivo GET / DELETE: lista equipos desde /api/maquinarias/ y
+        permite editar (PUT) o eliminar (DELETE) cada fila.
+      * Inspector HTTP / JSON en vivo: muestra método, ruta, código HTTP y JSON.
+
+Paso 7: Pruebas Automatizadas
+  - Archivo modificado: arriendo/tests.py
+      * 6 pruebas unitarias y de integración que verifican:
+        1. Admin en es-ES y bienvenida personalizada.
+        2. Creación de grupo Consulta_API_Limitada y usuario operador_limitado.
+        3. CRUD completo JSON (GET lista, POST, GET detalle, PUT, PATCH, DELETE).
+        4. Emisión y refresco de JWT + rechazo 401 con clave incorrecta.
+        5. Simulación de @permission_classes([IsAuthenticated]) -> 401 sin token
+           y 200 con Bearer token válido.
+        6. Renderizado correcto de /api-cliente/.
+
+
+================================================================================
+4. CÓMO FUNCIONA Y CÓMO SE RELACIONA CADA COMPONENTE DEL SISTEMA
+================================================================================
+
+Mapa de Relaciones entre Archivos:
+
+  [Navegador / Postman / JS fetch()]
+               |
+               v
+       config/urls.py
+        ├── /admin/             ---> Django Admin (arriendo/admin.py + es-ES)
+        ├── /api/token/         ---> SimpleJWT TokenObtainPairView -> JWT
+        ├── /api/token/refresh/ ---> SimpleJWT TokenRefreshView -> nuevo access
+        ├── /api-auth/          ---> Login Browsable API (SessionAuthentication)
+        └── ''                  ---> arriendo/urls.py
+                                      ├── /api/faenas/           -> api_faenas_list
+                                      ├── /api/maquinarias/      -> api_maquinarias_list_create
+                                      ├── /api/maquinarias/<pk>/ -> api_maquinaria_detail
+                                      ├── /api-cliente/          -> frontend_api_view -> frontend_api.html
+                                      └── (rutas MVT previas: catalogo, canasta, gestion, etc.)
+
+  Relación Interna en una Petición API:
+  1. Llega HTTP Request a config/urls.py -> arriendo/urls.py -> vista en arriendo/views.py.
+  2. DRF (según REST_FRAMEWORK en config/settings.py) inspecciona la cabecera
+     'Authorization: Bearer <token>' con JWTAuthentication (o cookie de sesión).
+  3. Si la vista tiene @permission_classes([IsAuthenticated]), DRF valida que
+     request.user esté autenticado; si no, responde HTTP 401 antes de ejecutar
+     la función vista.
+  4. La vista consulta o modifica el modelo Maquinaria / TipoFaena (arriendo/models.py)
+     usando MaquinariaSerializer / TipoFaenaSerializer (arriendo/serializer.py).
+  5. El serializador convierte objetos Python a JSON (o valida JSON entrante) y
+     Response() devuelve la respuesta JSON con el código HTTP correspondiente.
+  6. El Front End (frontend_api.html) recibe ese JSON vía fetch() y actualiza el
+     DOM de la tabla y el inspector JSON sin recargar la página.
+
+
+================================================================================
+5. FLUJO COMPLETO DE LA API RESTFUL Y AUTENTICACIÓN JWT
+================================================================================
+
+Flujo paso a paso (según la guía de clases "API Django - JWT 2026"):
+
+1) Obtener par de tokens JWT (Login API):
+   POST http://127.0.0.1:8000/api/token/
+   Body (JSON):
+   {
+       "username": "admin",
+       "password": "admin123"
+   }
+   Respuesta 200 OK:
+   {
+       "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+       "access": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+   }
+
+2) Consumir endpoints protegidos enviando el token access en el Header:
+   GET http://127.0.0.1:8000/api/maquinarias/
+   Header:
+   Authorization: Bearer <tu_access_token>
+
+3) Renovar el token access cuando caduca (5 minutos por defecto):
+   POST http://127.0.0.1:8000/api/token/refresh/
+   Body (JSON):
+   {
+       "refresh": "<tu_refresh_token>"
+   }
+   Respuesta 200 OK:
+   {
+       "access": "<nuevo_access_token>"
+   }
+
+4) Si se intenta acceder sin token cuando IsAuthenticated está activo:
+   Respuesta 401 Unauthorized:
+   {
+       "detail": "Las credenciales de autenticación no se proveyeron."
+   }
+
+
+================================================================================
+6. GUÍA PARA LA REVISIÓN EN CLASES (PUNTO 4.2: ACTIVAR IsAuthenticated)
+================================================================================
+
+¡IMPORTANTE PARA LA PRESENTACIÓN EN CLASES!
+La pauta indica explícitamente en el Punto 4.2:
+  "No debe decorar la vista inicialmente; en la revisión en clases se solicitará
+   agregar el decorador IsAuthenticated para validar el acceso."
+
+Por eso en arriendo/views.py las líneas de permiso están preparadas pero
+comentadas justo debajo de @api_view(...):
+
+    @api_view(['GET', 'POST'])
+    # @permission_classes([IsAuthenticated])
+    def api_maquinarias_list_create(request):
+        ...
+
+Cuando el docente te pida activar la protección JWT en vivo:
+1. Abre arriendo/views.py (al final del archivo, sección 10).
+2. Quita el '#' de las líneas '# @permission_classes([IsAuthenticated])' en:
+   - api_faenas_list
+   - api_maquinarias_list_create
+   - api_maquinaria_detail
+   (Asegúrate de que quede DEBAJO de @api_view(...), ese orden es obligatorio en DRF).
+3. Guarda el archivo (el servidor runserver se recarga solo).
+4. Demuestra en Postman o en /api-cliente/:
+   - Sin token -> la API deniega con HTTP 401 Unauthorized.
+   - Pidiendo token en POST /api/token/ y enviando Authorization: Bearer <access>
+     -> la API responde HTTP 200 OK / 201 Created.
+
+BONUS - Si el docente pregunta por el usuario limitado y restricción de grupo (Ítem 2):
+- En /admin/ -> Usuarios y Grupos: muestras el grupo 'Consulta_API_Limitada'
+  (solo tiene permisos de visualización: view_maquinaria y view_tipofaena) y el
+  usuario 'operador_limitado' (no es superuser ni staff).
+- Si además te piden demostrar restricción de escritura en la API para ese grupo,
+  en @api_view puedes verificar permisos de modelo sobre request.user:
+    if request.method == 'POST' and not request.user.has_perm('arriendo.add_maquinaria'):
+        return Response({'detail': 'No tienes permiso para crear.'}, status=403)
+  (De esa forma 'operador_limitado' podrá hacer GET 200 pero recibirá 403 Forbidden
+  al intentar POST/PUT/DELETE, mientras 'admin' sí podrá hacer todo el CRUD).
+
+
+================================================================================
+7. COMANDOS DE CONSOLA, PRUEBAS HTTP/POSTMAN Y CREDENCIALES
+================================================================================
+
+A) Credenciales disponibles en la base de datos (cargadas con poblar_datos):
+   1. Superusuario (Admin total):
+      - Usuario: admin
+      - Clave:   admin123
+      - Rol:     Superusuario y Staff (acceso total a /admin/, /gestion/ y API)
+   2. Usuario limitado (sin privilegios de superusuario, Ítem 2):
+      - Usuario: operador_limitado
+      - Clave:   operador123
+      - Grupo:   Consulta_API_Limitada (permisos: view_maquinaria, view_tipofaena)
+      - Rol:     is_superuser=False, is_staff=False
+   3. Usuario cliente (Evaluación 3):
+      - Usuario: cliente
+      - Clave:   cliente123
+
+B) Comandos de consola del entorno y proyecto (PowerShell en Windows):
+   # Activar entorno virtual
+   .\.venv\Scripts\Activate.ps1
+
+   # Instalar dependencias desde requirements.txt
+   pip install -r requirements.txt
+
+   # Verificar configuración de Django
+   python manage.py check
+
+   # Aplicar migraciones (si clonas en un PC limpio)
+   python manage.py migrate
+
+   # Cargar datos iniciales (faenas, maquinarias, admin, cliente, grupo y operador_limitado)
+   python manage.py poblar_datos
+
+   # Ejecutar todas las pruebas unitarias y de integración
+   python manage.py test -v 2
+
+   # Levantar servidor de desarrollo
+   python manage.py runserver
+
+C) URLs clave para demostrar en vivo:
+   - Catálogo principal:    http://127.0.0.1:8000/
+   - Admin en español:      http://127.0.0.1:8000/admin/
+   - Front End API (Fetch): http://127.0.0.1:8000/api-cliente/
+   - API Lista/Crear:       http://127.0.0.1:8000/api/maquinarias/
+   - API Detalle/Put/Del:   http://127.0.0.1:8000/api/maquinarias/1/
+   - API Faenas:            http://127.0.0.1:8000/api/faenas/
+   - JWT Obtain Token:      http://127.0.0.1:8000/api/token/
+   - JWT Refresh Token:     http://127.0.0.1:8000/api/token/refresh/
+   - DRF Session Auth:      http://127.0.0.1:8000/api-auth/login/
+
+D) Ejemplos de prueba rápida con PowerShell (o equivalentes en Postman):
+   # 1. Obtener Token JWT (POST)
+   Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/token/" -Method Post `
+     -ContentType "application/json" `
+     -Body '{"username":"admin","password":"admin123"}'
+
+   # 2. Listar Maquinarias (GET con Bearer Token)
+   $headers = @{ Authorization = "Bearer TU_ACCESS_TOKEN" }
+   Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/maquinarias/" -Headers $headers
+
+   # 3. Crear Maquinaria (POST)
+   Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/maquinarias/" -Method Post `
+     -ContentType "application/json" -Headers $headers `
+     -Body '{"codigo":"GEN-100","nombre":"Generador 60kVA","marca":"Caterpillar","modelo":"DE60","tipo_faena":1,"potencia_hp":80,"tarifa_diaria":110000,"garantia":300000,"unidades_disponibles":2,"estado":"DISPONIBLE","descripcion":"Generador silencioso","activo":true}'
+
+   # 4. Actualizar Maquinaria (PUT o PATCH)
+   Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/maquinarias/1/" -Method Patch `
+     -ContentType "application/json" -Headers $headers `
+     -Body '{"tarifa_diaria":175000}'
+
+   # 5. Eliminar Maquinaria (DELETE)
+   Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/maquinarias/9/" -Method Delete -Headers $headers
+
+E) Comandos Git utilizados para el control de versiones:
+   git status
+   git add <archivos>
+   git commit -m "Mensaje descriptivo"
+   git log --oneline -n 10
+   git push origin main
+
+
+================================================================================
+8. REGISTRO CRONOLÓGICO DE COMMITS FRECUENTES EN GIT
+================================================================================
+A continuación se detalla cada commit incremental realizado durante el desarrollo
+de la Evaluación Sumativa N° 04 sobre la rama 'main':
+
+  1) 61669e1 | 2026-12-07
+     Mensaje: Instalar djangorestframework y djangorestframework-simplejwt en requirements.txt
+     Detalle: Agrega DRF 3.18.3, SimpleJWT 5.5.1 y PyJWT 2.15.1 al proyecto.
+
+  2) 79dfcfc | 2026-12-07
+     Mensaje: Configurar Admin en idioma es-ES con bienvenida personalizada y DRF + SimpleJWT en settings
+     Detalle: Cambia LANGUAGE_CODE a 'es-ES', registra rest_framework y
+              rest_framework_simplejwt, configura autenticación JWT + Session y
+              actualiza admin.site.index_title con bienvenida personalizada.
+
+  3) 56e7901 | 2026-12-07
+     Mensaje: Crear grupo Consulta_API_Limitada y usuario sin privilegios operador_limitado
+     Detalle: Extiende poblar_datos.py con el grupo de solo lectura y el usuario
+              no superusuario 'operador_limitado'.
+
+  4) 5ae2297 | 2026-12-07
+     Mensaje: Implementar serializer.py y vistas API CRUD con @api_view en arriendo/views.py
+     Detalle: Crea arriendo/serializer.py (TipoFaenaSerializer y MaquinariaSerializer)
+              y agrega los endpoints CRUD en arriendo/views.py con el decorador
+              IsAuthenticated preparado y comentado para la revisión en clases.
+
+  5) 12eb1db | 2026-12-07
+     Mensaje: Configurar rutas API RESTful y endpoints JWT en config/urls.py y arriendo/urls.py
+     Detalle: Expone /api/token/, /api/token/refresh/, /api-auth/, /api/faenas/,
+              /api/maquinarias/ y /api/maquinarias/<int:pk>/.
+
+  6) 17d62e1 | 2026-12-07
+     Mensaje: Implementar interfaz Front End HTML/JS Fetch para consumo CRUD y JWT
+     Detalle: Crea arriendo/templates/arriendo/frontend_api.html, la vista
+              frontend_api_view (/api-cliente/) y el acceso directo en el Navbar
+              de templates/base.html.
+
+  7) e5ff3e2 | 2026-12-07
+     Mensaje: Agregar pruebas unitarias y de integracion para Admin, grupo limitado, CRUD JSON, JWT y Front End
+     Detalle: Implementa 6 pruebas automatizadas en arriendo/tests.py (todas
+              pasando con éxito: python manage.py test -v 2 -> OK).
+
+  8) (Commit final tras guardar este archivo)
+     Mensaje: Documentar bitacora guia de Evaluacion 4 y actualizar README.md
+     Detalle: Incorpora BITACORA_GUIA_EVALUACION_4.txt y actualiza README.md con
+              la arquitectura API RESTful + JWT.
+
+================================================================================
+FIN DE LA BITÁCORA Y GUÍA DE ESTUDIO - EVALUACIÓN SUMATIVA N° 04
+================================================================================

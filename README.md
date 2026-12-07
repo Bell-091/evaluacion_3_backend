@@ -316,11 +316,30 @@ evaluacion_3_backend/
 ├── .env                                 # Variables locales desacopladas (Ignorado por Git)
 ├── .env.example                         # Plantilla pública de variables de entorno
 ├── .gitignore                           # Exclusiones de Git (.venv, __pycache__, .env, etc.)
+├── BITACORA_GUIA_EVALUACION_4.txt      # Bitácora técnica, comandos y guía de Evaluación 4
 ├── Instrucciones_proyecto.txt           # Guía maestra paso a paso para el estudiante
 ├── manage.py                            # Utilidad de línea de comandos de Django
 ├── README.md                            # Documentación técnica completa y bitácora de IA
 └── requirements.txt                     # Dependencias con versiones exactas fijadas
 ```
+
+---
+
+## 11. Ampliación Evaluación Sumativa N° 04: API RESTful (DRF) + JWT + Front End
+
+Para la Evaluación Sumativa N° 04 se integró sobre el mismo proyecto:
+
+- **Django Admin en Español (`es-ES`) y Bienvenida Personalizada**: Configurado en [`config/settings.py`](config/settings.py) (`LANGUAGE_CODE = 'es-ES'`) y [`arriendo/admin.py`](arriendo/admin.py).
+- **Gestión de Usuarios y Grupos Limitados**: El comando `python manage.py poblar_datos` crea el grupo `Consulta_API_Limitada` (solo permisos `view_maquinaria` y `view_tipofaena`) y el usuario sin privilegios `operador_limitado` (`operador123`).
+- **API RESTful CRUD en JSON**:
+  - Serializadores en [`arriendo/serializer.py`](arriendo/serializer.py) (`TipoFaenaSerializer`, `MaquinariaSerializer`).
+  - Vistas `@api_view` en [`arriendo/views.py`](arriendo/views.py) (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`).
+  - Rutas en [`arriendo/urls.py`](arriendo/urls.py): `/api/faenas/`, `/api/maquinarias/` y `/api/maquinarias/<int:pk>/`.
+- **Autenticación JWT (`djangorestframework-simplejwt`)**:
+  - Rutas en [`config/urls.py`](config/urls.py): `/api/token/`, `/api/token/refresh/` y `/api-auth/`.
+  - Conforme al punto 4.2 de la pauta, `@permission_classes([IsAuthenticated])` queda listo y comentado en [`arriendo/views.py`](arriendo/views.py) para activarse en la revisión en clases.
+- **Cliente Front End API (`/api-cliente/`)**: Interfaz Bootstrap 5 + JavaScript `fetch()` en [`arriendo/templates/arriendo/frontend_api.html`](arriendo/templates/arriendo/frontend_api.html) para probar `GET`, `POST`, `PUT`, `DELETE` y tokens JWT desde el navegador.
+- **Guía completa y registro de commits**: Ver [`BITACORA_GUIA_EVALUACION_4.txt`](BITACORA_GUIA_EVALUACION_4.txt).
 
 ---
 
