@@ -1,0 +1,418 @@
+{% extends 'base.html' %}
+
+{% block title %}Cliente API RESTful & JWT | RentMaq Chile{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h2 class="fw-bold mb-1">
+            <i class="bi bi-braces-asterisk text-warning me-2"></i>Cliente Front End — Consumo API RESTful (DRF + JWT)
+        </h2>
+        <p class="text-muted mb-0">
+            Interfaz desacoplada en HTML5 + JavaScript (<code>fetch</code>) que consume los endpoints JSON de
+            <code>/api/maquinarias/</code>, <code>/api/faenas/</code> y <code>/api/token/</code>.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/api/maquinarias/" target="_blank" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-box-arrow-up-right me-1"></i>Browsable API DRF
+        </a>
+        <a href="/admin/" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-gear-fill me-1"></i>Admin (es-ES)
+        </a>
+    </div>
+</div>
+
+<!-- 1. PANEL DE AUTENTICACIÓN JWT -->
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-key-fill text-warning me-2"></i>Autenticación JWT (<code>/api/token/</code> y <code>/api/token/refresh/</code>)</span>
+        <span id="jwtBadge" class="badge bg-secondary">Sin Token JWT activo</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label for="jwtUsername" class="form-label small fw-semibold">Usuario Django</label>
+                <input type="text" id="jwtUsername" class="form-control form-control-sm" placeholder="Ej: admin o operador_limitado">
+            </div>
+            <div class="col-md-3">
+                <label for="jwtPassword" class="form-label small fw-semibold">Contraseña</label>
+                <input type="password" id="jwtPassword" class="form-control form-control-sm" placeholder="Contraseña">
+            </div>
+            <div class="col-md-6 d-flex flex-wrap gap-2">
+                <button type="button" id="btnObtenerToken" class="btn btn-warning btn-sm fw-bold">
+                    <i class="bi bi-shield-lock me-1"></i>Obtener Token (POST)
+                </button>
+                <button type="button" id="btnRefrescarToken" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-arrow-repeat me-1"></i>Refrescar Access
+                </button>
+                <button type="button" id="btnLimpiarToken" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-x-circle me-1"></i>Limpiar Token
+                </button>
+            </div>
+        </div>
+        <div id="jwtTokenInfo" class="mt-2 small text-muted text-truncate"></div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- 2. FORMULARIO CREATE (POST) / UPDATE (PUT) -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span id="formHeaderTitle"><i class="bi bi-plus-circle me-2"></i>Registrar Maquinaria (POST)</span>
+                <button type="button" id="btnCancelarEdicion" class="btn btn-sm btn-light d-none">Cancelar</button>
+            </div>
+            <div class="card-body">
+                <form id="maquinariaForm">
+                    <input type="hidden" id="editId" value="">
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Código *</label>
+                            <input type="text" id="codigo" class="form-control form-control-sm" required placeholder="Ej: GEN-010">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label small fw-semibold">Nombre *</label>
+                            <input type="text" id="nombre" class="form-control form-control-sm" required placeholder="Generador Diesel 50kVA">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Marca *</label>
+                            <input type="text" id="marca" class="form-control form-control-sm" required placeholder="Caterpillar">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Modelo *</label>
+                            <input type="text" id="modelo" class="form-control form-control-sm" required placeholder="DE50E0">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label small fw-semibold">Tipo de Faena *</label>
+                            <select id="tipo_faena" class="form-select form-select-sm" required>
+                                <option value="">Cargando faenas...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Estado *</label>
+                            <select id="estado" class="form-select form-select-sm">
+                                <option value="DISPONIBLE">Disponible</option>
+                                <option value="EN_FAENA">En Faena</option>
+                                <option value="MANTENIMIENTO">En Mantenimiento</option>
+                                <option value="FUERA_SERVICIO">Fuera de Servicio</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Potencia HP</label>
+                            <input type="number" id="potencia_hp" class="form-control form-control-sm" min="1" value="80" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Tarifa CLP</label>
+                            <input type="number" id="tarifa_diaria" class="form-control form-control-sm" min="0" value="120000" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Garantía</label>
+                            <input type="number" id="garantia" class="form-control form-control-sm" min="0" value="350000" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Stock</label>
+                            <input type="number" id="unidades_disponibles" class="form-control form-control-sm" min="0" value="2" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Descripción técnica *</label>
+                            <textarea id="descripcion" class="form-control form-control-sm" rows="2" required>Equipo industrial listo para faena.</textarea>
+                        </div>
+                        <div class="col-12 form-check ms-2 mt-2">
+                            <input type="checkbox" id="activo" class="form-check-input" checked>
+                            <label for="activo" class="form-check-label small">Activo / Vigente en catálogo</label>
+                        </div>
+                    </div>
+                    <div class="d-grid mt-3">
+                        <button type="submit" id="btnSubmitForm" class="btn btn-primary fw-bold">
+                            <i class="bi bi-send-fill me-1"></i>Enviar POST /api/maquinarias/
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. LISTADO (GET) + ACCIONES (PUT / DELETE) + MONITOR JSON -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-table text-primary me-2"></i>Listado en Vivo (GET <code>/api/maquinarias/</code>)</span>
+                <button type="button" id="btnRecargar" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Recargar GET
+                </button>
+            </div>
+            <div class="table-responsive" style="max-height: 360px;">
+                <table class="table table-hover table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>Código</th>
+                            <th>Equipo</th>
+                            <th>Tarifa</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaMaquinarias">
+                        <tr><td colspan="6" class="text-center text-muted py-3">Cargando datos desde la API...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <span class="small fw-semibold"><i class="bi bi-terminal me-2 text-warning"></i>Inspector de Respuesta HTTP / JSON</span>
+                <span id="httpStatusBadge" class="badge bg-secondary">Esperando petición</span>
+            </div>
+            <pre id="jsonMonitor" class="bg-light p-3 mb-0 small" style="max-height: 220px; overflow-y: auto;">{}</pre>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    const STORAGE_ACCESS = 'rentmaq_jwt_access';
+    const STORAGE_REFRESH = 'rentmaq_jwt_refresh';
+    const CSRF_TOKEN = '{{ csrf_token }}';
+
+    const jwtBadge = document.getElementById('jwtBadge');
+    const jwtTokenInfo = document.getElementById('jwtTokenInfo');
+    const httpStatusBadge = document.getElementById('httpStatusBadge');
+    const jsonMonitor = document.getElementById('jsonMonitor');
+    const tablaBody = document.getElementById('tablaMaquinarias');
+    const faenaSelect = document.getElementById('tipo_faena');
+    const form = document.getElementById('maquinariaForm');
+    const editIdInput = document.getElementById('editId');
+    const formHeaderTitle = document.getElementById('formHeaderTitle');
+    const btnSubmitForm = document.getElementById('btnSubmitForm');
+    const btnCancelarEdicion = document.getElementById('btnCancelarEdicion');
+
+    function getAccessToken() {
+        return localStorage.getItem(STORAGE_ACCESS) || '';
+    }
+
+    function actualizarEstadoJWT() {
+        const access = getAccessToken();
+        if (access) {
+            jwtBadge.className = 'badge bg-success';
+            jwtBadge.textContent = 'JWT Activo (Bearer)';
+            jwtTokenInfo.textContent = `Access Token: ${access.slice(0, 48)}...`;
+        } else {
+            jwtBadge.className = 'badge bg-secondary';
+            jwtBadge.textContent = 'Sin Token JWT activo';
+            jwtTokenInfo.textContent = 'Las peticiones se enviarán sin cabecera Authorization.';
+        }
+    }
+
+    function buildHeaders(includeJson = true) {
+        const headers = {};
+        if (includeJson) headers['Content-Type'] = 'application/json';
+        const token = getAccessToken();
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        } else if (CSRF_TOKEN) {
+            headers['X-CSRFToken'] = CSRF_TOKEN;
+        }
+        return headers;
+    }
+
+    function mostrarMonitor(method, url, statusCode, data) {
+        httpStatusBadge.className = statusCode >= 200 && statusCode < 300 ? 'badge bg-success' : 'badge bg-danger';
+        httpStatusBadge.textContent = `${method} ${url} -> HTTP ${statusCode}`;
+        jsonMonitor.textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function cargarFaenas() {
+        const res = await fetch('/api/faenas/', { headers: buildHeaders(false) });
+        const data = await res.json();
+        if (res.ok && Array.isArray(data)) {
+            faenaSelect.innerHTML = data.map(f => `<option value="${f.id}">${f.nombre}</option>`).join('');
+        } else {
+            faenaSelect.innerHTML = '<option value="">Requiere autenticación / error</option>';
+        }
+    }
+
+    async function cargarMaquinarias() {
+        const res = await fetch('/api/maquinarias/', { headers: buildHeaders(false) });
+        const data = await res.json();
+        mostrarMonitor('GET', '/api/maquinarias/', res.status, data);
+
+        if (!res.ok || !Array.isArray(data)) {
+            tablaBody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">HTTP ${res.status}: ${data.detail || 'No autorizado o error al cargar'}</td></tr>`;
+            return;
+        }
+        if (data.length === 0) {
+            tablaBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay maquinarias registradas.</td></tr>';
+            return;
+        }
+
+        tablaBody.innerHTML = data.map(m => `
+            <tr>
+                <td>${m.id}</td>
+                <td><span class="badge bg-dark">${m.codigo}</span></td>
+                <td>
+                    <div class="fw-semibold">${m.nombre}</div>
+                    <small class="text-muted">${m.marca} ${m.modelo} · ${m.tipo_faena_nombre || ''}</small>
+                </td>
+                <td>$${Number(m.tarifa_diaria).toLocaleString('es-CL')}</td>
+                <td><span class="badge bg-info text-dark">${m.estado}</span></td>
+                <td class="text-end text-nowrap">
+                    <button type="button" class="btn btn-sm btn-outline-warning me-1 btn-editar" data-id="${m.id}">
+                        <i class="bi bi-pencil-square"></i> PUT
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar" data-id="${m.id}" data-codigo="${String(m.codigo).replace(/"/g, '&quot;')}">
+                        <i class="bi bi-trash"></i> DELETE
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    window.editarMaquinaria = async (id) => {
+        const url = `/api/maquinarias/${id}/`;
+        const res = await fetch(url, { headers: buildHeaders(false) });
+        const data = await res.json();
+        mostrarMonitor('GET', url, res.status, data);
+        if (!res.ok) return;
+
+        editIdInput.value = data.id;
+        document.getElementById('codigo').value = data.codigo;
+        document.getElementById('nombre').value = data.nombre;
+        document.getElementById('marca').value = data.marca;
+        document.getElementById('modelo').value = data.modelo;
+        document.getElementById('tipo_faena').value = data.tipo_faena;
+        document.getElementById('estado').value = data.estado;
+        document.getElementById('potencia_hp').value = data.potencia_hp;
+        document.getElementById('tarifa_diaria').value = data.tarifa_diaria;
+        document.getElementById('garantia').value = data.garantia;
+        document.getElementById('unidades_disponibles').value = data.unidades_disponibles;
+        document.getElementById('descripcion').value = data.descripcion;
+        document.getElementById('activo').checked = Boolean(data.activo);
+
+        formHeaderTitle.innerHTML = `<i class="bi bi-pencil-square me-2"></i>Editar Maquinaria #${data.id} (PUT)`;
+        btnSubmitForm.innerHTML = `<i class="bi bi-save me-1"></i>Actualizar PUT /api/maquinarias/${data.id}/`;
+        btnSubmitForm.className = 'btn btn-warning fw-bold';
+        btnCancelarEdicion.classList.remove('d-none');
+    };
+
+    function resetearFormulario() {
+        form.reset();
+        editIdInput.value = '';
+        document.getElementById('activo').checked = true;
+        formHeaderTitle.innerHTML = '<i class="bi bi-plus-circle me-2"></i>Registrar Maquinaria (POST)';
+        btnSubmitForm.innerHTML = '<i class="bi bi-send-fill me-1"></i>Enviar POST /api/maquinarias/';
+        btnSubmitForm.className = 'btn btn-primary fw-bold';
+        btnCancelarEdicion.classList.add('d-none');
+    }
+
+    window.eliminarMaquinaria = async (id, codigo) => {
+        if (!confirm(`¿Eliminar la maquinaria ${codigo} mediante DELETE /api/maquinarias/${id}/?`)) return;
+        const url = `/api/maquinarias/${id}/`;
+        const res = await fetch(url, {
+            method: 'DELETE',
+            headers: buildHeaders(false)
+        });
+        const data = await res.json().catch(() => ({}));
+        mostrarMonitor('DELETE', url, res.status, data);
+        if (res.ok) await cargarMaquinarias();
+    };
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const editId = editIdInput.value;
+        const method = editId ? 'PUT' : 'POST';
+        const url = editId ? `/api/maquinarias/${editId}/` : '/api/maquinarias/';
+
+        const payload = {
+            codigo: document.getElementById('codigo').value.trim(),
+            nombre: document.getElementById('nombre').value.trim(),
+            marca: document.getElementById('marca').value.trim(),
+            modelo: document.getElementById('modelo').value.trim(),
+            tipo_faena: Number(document.getElementById('tipo_faena').value),
+            estado: document.getElementById('estado').value,
+            potencia_hp: Number(document.getElementById('potencia_hp').value),
+            tarifa_diaria: document.getElementById('tarifa_diaria').value,
+            garantia: document.getElementById('garantia').value,
+            unidades_disponibles: Number(document.getElementById('unidades_disponibles').value),
+            descripcion: document.getElementById('descripcion').value.trim(),
+            activo: document.getElementById('activo').checked,
+        };
+
+        const res = await fetch(url, {
+            method,
+            headers: buildHeaders(true),
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        mostrarMonitor(method, url, res.status, data);
+        if (res.ok) {
+            resetearFormulario();
+            await cargarMaquinarias();
+        }
+    });
+
+    document.getElementById('btnObtenerToken').addEventListener('click', async () => {
+        const username = document.getElementById('jwtUsername').value.trim();
+        const password = document.getElementById('jwtPassword').value;
+        const res = await fetch('/api/token/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        mostrarMonitor('POST', '/api/token/', res.status, data);
+        if (res.ok && data.access) {
+            localStorage.setItem(STORAGE_ACCESS, data.access);
+            localStorage.setItem(STORAGE_REFRESH, data.refresh || '');
+            actualizarEstadoJWT();
+            await cargarFaenas();
+            await cargarMaquinarias();
+        }
+    });
+
+    document.getElementById('btnRefrescarToken').addEventListener('click', async () => {
+        const refresh = localStorage.getItem(STORAGE_REFRESH) || '';
+        const res = await fetch('/api/token/refresh/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refresh })
+        });
+        const data = await res.json().catch(() => ({}));
+        mostrarMonitor('POST', '/api/token/refresh/', res.status, data);
+        if (res.ok && data.access) {
+            localStorage.setItem(STORAGE_ACCESS, data.access);
+            actualizarEstadoJWT();
+        }
+    });
+
+    document.getElementById('btnLimpiarToken').addEventListener('click', async () => {
+        localStorage.removeItem(STORAGE_ACCESS);
+        localStorage.removeItem(STORAGE_REFRESH);
+        actualizarEstadoJWT();
+        await cargarFaenas();
+        await cargarMaquinarias();
+    });
+
+    btnCancelarEdicion.addEventListener('click', resetearFormulario);
+    document.getElementById('btnRecargar').addEventListener('click', cargarMaquinarias);
+    tablaBody.addEventListener('click', (e) => {
+        const editBtn = e.target.closest('.btn-editar');
+        if (editBtn) {
+            editarMaquinaria(editBtn.dataset.id);
+            return;
+        }
+        const delBtn = e.target.closest('.btn-eliminar');
+        if (delBtn) {
+            eliminarMaquinaria(delBtn.dataset.id, delBtn.dataset.codigo);
+        }
+    });
+
+    actualizarEstadoJWT();
+    cargarFaenas().then(cargarMaquinarias);
+})();
+</script>
+{% endblock %}

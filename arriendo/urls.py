@@ -33,4 +33,7 @@ urlpatterns = [
     path('api/faenas/', views.api_faenas_list, name='api_faenas_list'),
     path('api/maquinarias/', views.api_maquinarias_list_create, name='api_maquinarias_list_create'),
     path('api/maquinarias/<int:pk>/', views.api_maquinaria_detail, name='api_maquinaria_detail'),
+
+    # Front End consumidor de la API RESTful (Fetch JS)
+    path('api-cliente/', views.frontend_api_view, name='frontend_api'),
 ]

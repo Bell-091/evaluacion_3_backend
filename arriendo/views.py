@@ -511,3 +511,8 @@ def api_maquinaria_detail(request, pk):
         status=status.HTTP_200_OK
     )
 
+
+def frontend_api_view(request):
+    """Renderiza la interfaz Front End (HTML + JS Fetch) consumidora de la API RESTful."""
+    return render(request, 'arriendo/frontend_api.html')
+
